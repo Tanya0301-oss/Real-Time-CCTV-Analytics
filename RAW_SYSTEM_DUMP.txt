@@ -1,0 +1,60 @@
+RAW_SYSTEM_DUMP
+========================================
+1. DJANGO BACKEND ARTIFACTS
+========================================
+FILE: monitor/views.py
+ROLE: The core nervous system. Handles YOLO model routing, OpenCV video loop orchestration, async task delegation, and API endpoints for UI communication.
+KEY FUNCTIONS:
+- generate_video_frames(): The core inference loop. Uses cv2.VideoCapture to read frames, runs Ultralytics YOLOv8 inference, applies bounding boxes/masks/optical flow arrays, and yields frames via multipart/x-mixed-replace.
+- maybe_fire_email(): Triggers asynchronous SMTP logic. Check cooldown dict before delegating to a daemonic thread.
+- api_scan(): AJAX handler for static image scanning, avoiding form reloading.
+- get_yolo_model(): Dynamic Model Router. Uses TASK_MODEL_MAP to lazily load YOLO weights.
+
+FILE: sentinel_core/urls.py & monitor/urls.py
+ROLE: Traps HTTP requests and routes them to the correct views functions. Determines routes for /upload/, /dashboard/, /api/scan/, and /api/config/.
+
+========================================
+2. PYTORCH CNN & UCSD DATASET ARCHITECTURE
+========================================
+DATSET: UCSD Anomaly Detection Dataset
+CONCEPT: 2D pedestrian scenes masking for anomalous activities (e.g. skaters, vehicles, wheelchairs in pedestrian walkways). Used for our baseline model.
+PYTORCH CNN: 
+- Spatial-temporal feature extractors built from the ground up for academic rigor (Phase 1).
+- Constructed to understand internal physics of the latent space, loss logic, and backpropagation mechanics.
+- Phase 2 transitioned to YOLOv8 for production execution due to CNN frames-per-second constraints.
+
+========================================
+3. YOLOv8 MODELS & COCO LEXICON
+========================================
+MODELS LOADED (Ultralytics ecosystem):
+- yolov8n.pt: Fast, lightweight Object Detection model.
+- yolov8n-seg.pt: Semantic Segmentation model processing continuous pixel masks.
+- yolov8n-pose.pt: Used for human keypoint tracking.
+- Dense Kinematics: A composite model. Uses yolov8n.pt combined with cv2.calcOpticalFlowFarneback for motion velocity/vectors.
+
+COCO LEXICON (CLASSMAP):
+80-class mapping structure mapping words to YOLO ID indices.
+Examples: 'person'/. 'intruder' -> 0, 'car' / 'vehicle' -> 2, 'backpack' / 'bag' -> 24. Handles standard detection vocabulary mapping.
+
+========================================
+4. ASYNCHRONOUS SMTP EMAIL LOGIC
+========================================
+ARCHITECTURE: Non-blocking daemon threads combined with a cooldown hashmap.
+WORKFLOW:
+1. `maybe_fire_email` is invoked by the main detection loop.
+2. The logic checks `_email_cooldowns` using a composite key: `(class_name, source)` to prevent SMTP flooding (e.g., 60-second timeouts).
+3. If allowed, Python instantiates `threading.Thread(target=send_async_email, args=...)`.
+4. The thread is set to daemon (`t.daemon = True`) and started. The primary `views.py` / `cv2` thread continues unhindered, guaranteeing zero fps latency while SMTP network packets resolve.
+
+========================================
+5. TAILWIND UI & DYNAMIC TARGETING
+========================================
+HTML: monitor/templates/monitor/dashboard.html
+AESTHETICS: "Neoclassical Glassmorphism" and "Royal Crimson".
+- Panel styles: `background: rgba(12,4,4,0.65); backdrop-filter: blur(28px) saturate(1.4); border: 1px solid rgba(220,20,60,0.25);`
+- Color Palettes: custom Tailwind config injecting `#DC143C` (Sentinel Red) and `#FFD700` (Gold) values.
+
+DYNAMIC TARGET INPUT LOGIC:
+- Front-End DOM: A `<input type="text">` field allows analysts to manually type their anomaly targets. 
+- Execution: Input propagates to hidden fields (`target_class_resolved`), submitted via AJAX (`fetch('/api/scan/')`) or POST.
+- Back-End Sync: `views.py` extracts the string (`.strip().lower()`), hits the `CLASSMAP` dictionary (e.g. User types "Car", Back-End maps "car" -> ID 2). YOLO engine's `classes=[target_id]` parameter filters all outputs matching the desired tensor.

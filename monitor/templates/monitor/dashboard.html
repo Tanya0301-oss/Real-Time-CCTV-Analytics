@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SENTINEL OMNISCIENCE | Primary Command Center</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Mono&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tsparticles@2.12.0/tsparticles.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+<script id="tw-cfg">
+tailwind.config = {
+  darkMode: 'class',
+  theme: { extend: {
+    colors: {
+      'sr':    '#DC143C',   /* sentinel red / primary */
+      'sr-dk': '#8B0000',   /* deep red */
+      'sr-br': '#2a0a0a',   /* panel border dark red */
+      'sg':    '#FFD700',   /* gold – timestamps & key values only */
+      'sb':    '#050505',   /* background */
+      'sc':    '#0F0F0F',   /* card bg */
+      'sp':    '#F5F5F5',   /* text primary */
+      'ss':    '#A0A0A0',   /* text secondary */
+      'ok':    '#00FF88',   /* success / online green */
+    },
+    fontFamily: {
+      'ui':   ['Inter', 'sans-serif'],
+      'mono': ['Space Mono', 'monospace'],
+      'hud':  ['Rajdhani', 'sans-serif'],
+    },
+  }}
+}
+</script>
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { background:#050505; color:#F5F5F5; overflow-x:hidden; cursor:crosshair; font-family:'Inter',sans-serif; }
+  #three-canvas, #tsparticles { position:fixed; top:0; left:0; z-index:-2; pointer-events:none; }
+  #tsparticles { z-index:-1; }
+
+  /* ── Panel ── */
+  .s-panel {
+    background: rgba(12,4,4,0.65);
+    backdrop-filter: blur(28px) saturate(1.4);
+    border: 1px solid rgba(220,20,60,0.25);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(220,20,60,0.08);
+    position: relative; overflow: hidden;
+  }
+  .s-panel::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:1px;
+    background: linear-gradient(90deg, transparent, rgba(220,20,60,0.5), transparent);
+  }
+  .light-sweep::after {
+    content:''; position:absolute; top:-50%; left:-50%;
+    width:200%; height:200%;
+    background: linear-gradient(45deg, transparent, rgba(220,20,60,0.06), transparent);
+    transform:rotate(45deg) translateY(-100%);
+    transition:transform 0.6s ease-out; pointer-events:none;
+  }
+  .light-sweep:hover::after { transform:rotate(45deg) translateY(100%); }
+
+  /* ── Viewport / Camera Feed ── */
+  .camera-feed-border {
+    border: 2px solid rgba(220,20,60,0.4);
+    box-shadow: 0 0 60px rgba(220,20,60,0.08), 0 0 2px rgba(220,20,60,0.4), inset 0 0 40px rgba(0,0,0,0.5);
+    position: relative;
+  }
+  .scanline {
+    background: linear-gradient(to bottom, transparent 0%, rgba(220,20,60,0.15) 50%, transparent 100%);
+    height:4px; width:100%; position:absolute; z-index:5; pointer-events:none;
+  }
+
+  /* ── Mode Tabs ── */
+  .mode-tab {
+    padding: 8px 18px;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase;
+    border: 1px solid rgba(220,20,60,0.2);
+    color: rgba(220,20,60,0.5);
+    cursor: pointer; transition: all 0.2s ease; user-select: none;
+  }
+  .mode-tab:hover { color:#DC143C; border-color:rgba(220,20,60,0.5); }
+  .mode-tab.active {
+    background: rgba(220,20,60,0.12);
+    color: #DC143C; border-color: rgba(220,20,60,0.6);
+    box-shadow: 0 0 20px rgba(220,20,60,0.2), inset 0 0 12px rgba(220,20,60,0.05);
+  }
+  /* ── Mode Description Card ── */
+  #mode-desc-card {
+    background: rgba(8,2,2,0.7);
+    border-left: 3px solid #DC143C;
+    padding: 10px 14px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: #A0A0A0;
+    line-height: 1.7;
+    transition: opacity 0.25s ease;
+    margin-top: 8px;
+  }
+  #mode-desc-card .warn-line { color: #FFA500; margin-top: 6px; display:none; }
+
+  /* ── Scan Overlay ── */
+  #scan-overlay {
+    display:none; position:absolute; inset:0; z-index:20;
+    background:rgba(5,5,5,0.6); align-items:center; justify-content:center;
+    flex-direction:column; gap:16px;
+  }
+  #scan-overlay.active { display:flex; }
+  .scan-sweep {
+    position:absolute; top:0; left:0; right:0; height:3px;
+    background:linear-gradient(90deg, transparent, #DC143C, transparent);
+    animation: sweep 1.2s linear infinite;
+  }
+  @keyframes sweep { 0%{top:0} 100%{top:100%} }
+  #scan-result-overlay {
+    display:none; position:absolute; left:12px; right:12px; bottom:12px;
+    background:rgba(10,10,10,0.92); border:1px solid rgba(220,20,60,0.3);
+    padding:12px 16px; z-index:15; font-family:'Space Mono',monospace; font-size:10px;
+  }
+  #scan-result-overlay.active { display:block; }
+
+  /* ── Alert Log Cards ── */
+  .alert-card {
+    background: rgba(15,15,15,0.8);
+    padding: 14px 14px;
+    border-left: 3px solid #555;
+    height: auto;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .alert-card:hover { transform: translateX(3px); box-shadow: -3px 0 12px rgba(220,20,60,0.2); }
+  .alert-card.sev-low      { border-left-color: #00FF88; }
+  .alert-card.sev-medium   { border-left-color: #FFA500; }
+  .alert-card.sev-high     { border-left-color: #FF2222; }
+  .alert-card.sev-critical { border-left-color: #FF2222; animation: crit-pulse 1s infinite; }
+  @keyframes crit-pulse { 0%,100%{border-left-color:#FF2222} 50%{border-left-color:#ff7777} }
+
+  .sev-badge {
+    display:inline-block; padding:1px 7px; font-size:8px; font-weight:700;
+    letter-spacing:0.1em; font-family:'Space Mono',monospace;
+    border-radius:2px;
+  }
+  .badge-low      { background:rgba(0,255,136,0.15); color:#00FF88; }
+  .badge-medium   { background:rgba(255,165,0,0.15);  color:#FFA500; }
+  .badge-high     { background:rgba(255,34,34,0.15);  color:#FF2222; }
+  .badge-critical { background:rgba(255,34,34,0.25);  color:#FF2222; }
+
+  /* ── Operational Log (sidebar) ── */
+  .log-entry {
+    border-left:2px solid #333; padding:4px 8px;
+    font-family:'Space Mono',monospace; font-size:10px;
+    line-height:1.5; transition:background 0.2s;
+    height:auto;
+  }
+  .log-entry:hover { background:rgba(220,20,60,0.04); }
+  .log-entry.cat-person  { border-left-color:#FF2222; }
+  .log-entry.cat-vehicle { border-left-color:#FFA500; }
+  .log-entry.cat-animal  { border-left-color:#00FF88; }
+  .log-entry.cat-object  { border-left-color:#4488FF; }
+  .log-entry.cat-system  { border-left-color:#666; }
+  .count-badge {
+    display:inline-block; background:rgba(220,20,60,0.2); color:#DC143C;
+    padding:0 5px; font-size:7px; border-radius:2px; margin-left:4px;
+  }
+
+  /* ── Filter Bar ── */
+  .filter-btn {
+    padding:4px 10px; font-size:10px; font-family:'Space Mono',monospace;
+    letter-spacing:0.1em; border:1px solid rgba(220,20,60,0.15);
+    color:#666; cursor:pointer; transition:all 0.2s; user-select:none;
+  }
+  .filter-btn:hover { color:#DC143C; border-color:rgba(220,20,60,0.4); }
+  .filter-btn.active { color:#DC143C; border-color:#DC143C; background:rgba(220,20,60,0.08); }
+
+  /* ── Buttons ── */
+  .btn-primary {
+    background:#DC143C; color:#fff; border:none; cursor:pointer;
+    padding:12px 24px; font-family:'Space Mono',monospace; font-size:11px;
+    letter-spacing:0.15em; text-transform:uppercase; font-weight:600;
+    box-shadow: 0 0 12px rgba(220,20,60,0.35);
+    transition:all 0.2s ease;
+  }
+  .btn-primary:hover { background:#FF1744; box-shadow:0 0 20px rgba(220,20,60,0.5); transform:translateY(-1px); }
+  .btn-secondary {
+    background:transparent; color:#DC143C; cursor:pointer;
+    padding:12px 24px; font-family:'Space Mono',monospace; font-size:11px;
+    letter-spacing:0.15em; text-transform:uppercase;
+    border:1px solid rgba(220,20,60,0.4); transition:all 0.2s ease;
+  }
+  .btn-secondary:hover { background:rgba(220,20,60,0.08); border-color:#DC143C; transform:translateY(-1px); }
+
+  /* ── Scrollbar ── */
+  .custom-sb::-webkit-scrollbar { width:2px; }
+  .custom-sb::-webkit-scrollbar-track { background:transparent; }
+  .custom-sb::-webkit-scrollbar-thumb { background:#DC143C; }
+
+  /* ── Toast ── */
+  #toast {
+    position:fixed; bottom:24px; right:24px; z-index:9999;
+    background:#0F0F0F; border:1px solid rgba(220,20,60,0.4);
+    color:#F5F5F5; font-family:'Space Mono',monospace; font-size:10px;
+    padding:12px 20px; max-width:360px;
+    transform:translateY(80px); opacity:0; transition:all 0.3s ease;
+    border-left:3px solid #DC143C;
+  }
+  #toast.show { transform:translateY(0); opacity:1; }
+
+  /* ── Preloader ── */
+  #preloader {
+    position:fixed; inset:0; background:#050505; z-index:9999;
+    display:flex; align-items:center; justify-content:center; flex-direction:column; gap:16px;
+  }
+  .loader-ring {
+    width:64px; height:64px; border:2px solid rgba(220,20,60,0.15);
+    border-top-color:#DC143C; border-radius:50%; animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin { to{transform:rotate(360deg)} }
+</style>
+</head>
+<body class="font-ui">
+
+<div id="preloader">
+  <div class="loader-ring"></div>
+  <div style="color:#DC143C;font-family:'Space Mono',monospace;font-size:11px;letter-spacing:0.3em;animation:pulse 1.5s infinite">INITIALIZING SENTINEL...</div>
+</div>
+<canvas id="three-canvas"></canvas>
+<div id="tsparticles"></div>
+<div id="toast"></div>
+
+<!-- ══ HEADER ══════════════════════════════════════════════════════ -->
+<header class="fixed top-0 left-0 w-full z-50 flex justify-between items-center px-8 h-14 bg-black/60 backdrop-blur-xl" style="border-bottom:1px solid #2a0a0a;" id="main-header">
+  <div style="font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;color:#DC143C;letter-spacing:0.15em;">
+    SENTINEL <span style="color:#F5F5F5;opacity:0.5;">:</span> OMNISCIENCE
+  </div>
+  <nav class="hidden md:flex gap-10" style="font-family:'Space Mono',monospace;font-size:9px;letter-spacing:0.2em;">
+    <a style="color:#DC143C;border-bottom:1px solid #DC143C;padding-bottom:2px;" href="{% url 'dashboard' %}">PRIMARY COMMAND</a>
+    <a style="color:#666;" class="hover:text-sp transition-colors" href="{% url 'upload_image' %}">ANALYSIS LAB</a>
+  </nav>
+  <div class="flex items-center gap-3">
+    <div style="width:6px;height:6px;background:#00FF88;border-radius:50%;box-shadow:0 0 8px #00FF88;" class="animate-pulse"></div>
+    <span style="font-family:'Space Mono',monospace;font-size:10px;color:#00FF88;">ONLINE</span>
+  </div>
+</header>
+
+<!-- ══ SIDEBAR ════════════════════════════════════════════════════= -->
+<aside class="fixed left-0 top-14 h-[calc(100vh-56px)] w-64 flex flex-col bg-black/50 backdrop-blur-md z-40" style="border-right:1px solid #2a0a0a;" id="side-nav">
+
+  <!-- Detection Engine Status -->
+  <div class="px-5 py-4" style="border-bottom:1px solid #2a0a0a;">
+    <div style="font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:700;color:#DC143C;letter-spacing:0.15em;margin-bottom:10px;">DETECTION ENGINE</div>
+    <div class="flex flex-col gap-1" style="font-family:'Space Mono',monospace;font-size:9px;color:#666;">
+      <div><span style="color:rgba(220,20,60,0.5);">NODE:</span> <span style="color:#FFD700;">SRV-ALPHA-1</span></div>
+      <div><span style="color:rgba(220,20,60,0.5);">STATUS:</span> <span style="color:#00FF88;" class="animate-pulse">● ACTIVE</span></div>
+      <div><span style="color:rgba(220,20,60,0.5);">TARGET:</span> <span id="status_target" style="color:#DC143C;">{{ request.session.anomaly_target|default:'NONE'|upper }}</span></div>
+      <div><span style="color:rgba(220,20,60,0.5);">MODE:</span> <span id="status_mode" style="color:#DC143C;">{{ request.session.task_type|default:'DETECTION'|upper }}</span></div>
+      <div>
+        <span style="color:rgba(220,20,60,0.5);">SMTP:</span>
+        {% if request.session.enable_email %}
+          <span style="color:#00FF88;">ACTIVE</span>
+        {% else %}
+          <span style="color:#444;">INACTIVE</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="px-4 pt-3 pb-2" style="border-bottom:1px solid #1a0505;">
+    <div style="font-family:'Space Mono',monospace;font-size:8px;color:rgba(220,20,60,0.5);letter-spacing:0.2em;margin-bottom:8px;">FILTER LOG</div>
+    <div class="flex flex-wrap gap-1" id="filter-bar">
+      <button class="filter-btn active" data-filter="all"     onclick="setFilter('all')">ALL</button>
+      <button class="filter-btn"        data-filter="person"  onclick="setFilter('person')">PERSON</button>
+      <button class="filter-btn"        data-filter="vehicle" onclick="setFilter('vehicle')">VEHICLE</button>
+      <button class="filter-btn"        data-filter="object"  onclick="setFilter('object')">OBJECT</button>
+      <button class="filter-btn"        data-filter="system"  onclick="setFilter('system')">SYSTEM</button>
+    </div>
+  </div>
+
+  <!-- Live Operational Log -->
+  <div class="px-4 pt-3 pb-1 flex justify-between items-center">
+    <span style="font-family:'Space Mono',monospace;font-size:8px;color:rgba(220,20,60,0.5);letter-spacing:0.2em;">OPERATIONAL LOG</span>
+    <span style="font-family:'Space Mono',monospace;font-size:8px;color:#DC143C;" class="animate-pulse" id="live-dot">● LIVE</span>
+  </div>
+  <div id="system_log" class="flex-1 overflow-y-auto px-3 pb-3 flex flex-col gap-1 custom-sb">
+    {% for event in events %}
+    <div class="log-entry cat-{% if event.event_type == 'Intrusion' %}person{% else %}system{% endif %}" data-cat="{% if event.event_type == 'Intrusion' %}person{% else %}system{% endif %}">
+      <span style="color:#FFD700;">[{{ event.timestamp|date:'H:i:s' }}]</span>
+      <span style="color:#A0A0A0;"> {{ event.description|truncatechars:80 }}</span>
+    </div>
+    {% empty %}
+    <div style="color:#444;font-family:'Space Mono',monospace;font-size:8px;padding:8px 4px;">No events logged yet.</div>
+    {% endfor %}
+  </div>
+
+  <!-- New Scan Button -->
+  <div class="px-4 py-3" style="border-top:1px solid #2a0a0a;">
+    <a href="{% url 'upload_image' %}" class="btn-primary block text-center" style="padding:8px;font-size:8px;text-decoration:none;">+ NEW ANALYSIS</a>
+  </div>
+</aside>
+
+<!-- ══ MAIN CONTENT ════════════════════════════════════════════════ -->
+<main class="ml-64 mt-14 p-8 min-h-screen grid grid-cols-12 gap-6 content-start relative z-10 opacity-0" id="main-content">
+
+  <!-- Header Stats Bar -->
+  <div class="col-span-12 flex justify-between items-end pb-5 mb-0 reveal-item" style="border-bottom:1px solid #2a0a0a;">
+    <div>
+      <h1 style="font-family:'Rajdhani',sans-serif;font-size:42px;font-weight:700;color:#DC143C;letter-spacing:0.05em;line-height:1;">Primary Command</h1>
+      <p style="font-family:'Space Mono',monospace;font-size:9px;color:#555;margin-top:6px;letter-spacing:0.2em;">
+        SERVER NODE: SRV-ALPHA-1 // LATENCY: <span id="latency-val">4</span>ms // STATUS: <span style="color:#00FF88;">ONLINE</span>
+      </p>
+    </div>
+    <div class="hidden md:flex gap-12 text-right">
+      <div class="flex flex-col">
+        <span style="font-family:'Space Mono',monospace;font-size:11px;color:#555;letter-spacing:0.15em;margin-bottom:4px;">TEAM ID</span>
+        <span id="stat-team-id" style="font-family:'Rajdhani',sans-serif;font-size:32px;font-weight:700;color:#FFD700;letter-spacing:0.05em;">—</span>
+      </div>
+      <div class="flex flex-col">
+        <span style="font-family:'Space Mono',monospace;font-size:11px;color:#555;letter-spacing:0.15em;margin-bottom:4px;">ANALYSTS</span>
+        <span id="stat-analysts" style="font-family:'Space Mono',monospace;font-size:13px;color:#F5F5F5;line-height:1.6;text-align:right;">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── LEFT: Primary Camera Feed (8 cols) ── -->
+  <section class="col-span-12 lg:col-span-8 reveal-item">
+    <div class="s-panel p-6 light-sweep">
+
+      <!-- Feed Header: title + mode tabs -->
+      <div class="flex flex-wrap justify-between items-center gap-3 mb-5">
+        <div>
+          <h2 style="font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;color:#DC143C;letter-spacing:0.08em;">PRIMARY CAMERA FEED</h2>
+          <p style="font-family:'Space Mono',monospace;font-size:11px;color:#555;margin-top:2px;">Channel: CH-01 // Live Stream Active</p>
+        </div>
+        <div class="flex items-center gap-1">
+          {% if request.session.uploaded_video_path %}
+            <span style="width:6px;height:6px;background:#DC143C;border-radius:50%;display:inline-block;box-shadow:0 0 10px #DC143C;" class="animate-pulse"></span>
+            <span style="font-family:'Space Mono',monospace;font-size:8px;color:#DC143C;letter-spacing:0.1em;margin-left:6px;">LIVE STREAM</span>
+          {% else %}
+            <span style="width:6px;height:6px;background:#555;border-radius:50%;display:inline-block;"></span>
+            <span style="font-family:'Space Mono',monospace;font-size:8px;color:#555;margin-left:6px;">STANDBY</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Detection Mode Tabs -->
+      <div class="flex gap-1 mb-2" id="mode-tabs">
+        <button class="mode-tab active" data-mode="detection"    onclick="setMode('detection')">DETECTION</button>
+        <button class="mode-tab"        data-mode="kinematics"   onclick="setMode('kinematics')">KINEMATICS</button>
+        <button class="mode-tab"        data-mode="segmentation" onclick="setMode('segmentation')">SEGMENTATION</button>
+      </div>
+      <!-- Mode Description Card -->
+      <div id="mode-desc-card">
+        <span id="mode-desc-text">Identifies and labels objects in the frame with bounding boxes. Best for counting, locating, and classifying targets in real time.</span>
+        <div class="warn-line" id="seg-warn">⚠ Segmentation model not detected — will fall back to detection.</div>
+      </div>
+
+      <!-- Camera Viewport -->
+      <div class="camera-feed-border aspect-video w-full bg-black overflow-hidden relative group" id="camera-viewport">
+
+        <!-- Scan overlay (active during Run Scan) -->
+        <div id="scan-overlay">
+          <div class="scan-sweep"></div>
+          <div class="loader-ring" style="width:40px;height:40px;border-width:2px;"></div>
+          <span style="font-family:'Space Mono',monospace;font-size:10px;color:#DC143C;letter-spacing:0.2em;">SCANNING...</span>
+        </div>
+
+        <!-- Scan result summary -->
+        <div id="scan-result-overlay">
+          <div style="color:#DC143C;font-size:9px;letter-spacing:0.15em;margin-bottom:6px;">SCAN RESULT</div>
+          <div id="scan-result-text" style="color:#F5F5F5;"></div>
+          <div id="scan-result-ts"   style="color:#555;font-size:8px;margin-top:4px;"></div>
+        </div>
+
+        {% if annotated_image %}
+          <img class="w-full h-full object-contain" style="opacity:0.95;" src="data:image/jpeg;base64,{{ annotated_image }}" alt="Analysis Result"/>
+          <div class="scanline" id="viewport-scanline"></div>
+        {% elif request.session.uploaded_video_path %}
+          <img class="w-full h-full object-cover" id="video-feed-img" src="{% url 'video_feed' %}" alt="Live Feed Analysis"/>
+          <div class="scanline" id="viewport-scanline"></div>
+          <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:120px;height:120px;border:1px solid rgba(220,20,60,0.3);pointer-events:none;" class="animate-pulse">
+            <div style="position:absolute;top:-20px;left:0;font-family:'Space Mono',monospace;font-size:7px;color:rgba(220,20,60,0.7);letter-spacing:0.1em;">
+              TARGET: {{ request.session.anomaly_target|default:'PERSON'|upper }}
+            </div>
+            <div style="width:6px;height:6px;background:#DC143C;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);"></div>
+          </div>
+        {% else %}
+          <div class="flex flex-col items-center justify-center w-full h-full gap-4">
+            <span class="material-symbols-outlined" style="font-size:64px;color:rgba(220,20,60,0.2);" class="animate-pulse">videocam</span>
+            <span style="font-family:'Space Mono',monospace;font-size:10px;color:#333;letter-spacing:0.3em;">AWAITING MEDIA INPUT</span>
+            <a href="{% url 'upload_image' %}" class="btn-primary" style="text-decoration:none;font-size:8px;padding:8px 20px;">UPLOAD MEDIA</a>
+          </div>
+        {% endif %}
+      </div><!-- /camera-viewport -->
+
+      {% if seg_toast %}
+      <div style="margin-top:8px;padding:8px 12px;border:1px solid rgba(220,20,60,0.3);background:rgba(220,20,60,0.05);font-family:'Space Mono',monospace;font-size:9px;color:#FFA500;">
+        ⚠ {{ seg_toast }}
+      </div>
+      {% endif %}
+
+      <!-- Action Buttons -->
+      <div class="flex gap-3 mt-5">
+        <button class="btn-primary" id="run-scan-btn" onclick="runScan()" {% if not request.session.uploaded_video_path and not annotated_image %}style="opacity:0.4;cursor:not-allowed;"{% endif %}>
+          <span class="material-symbols-outlined" style="font-size:14px;vertical-align:middle;margin-right:4px;">radar</span>
+          RUN SCAN
+        </button>
+        <button class="btn-secondary" id="export-btn" onclick="exportReport()">
+          <span class="material-symbols-outlined" style="font-size:14px;vertical-align:middle;margin-right:4px;">download</span>
+          EXPORT REPORT
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── RIGHT: Alert Log (4 cols) ── -->
+  <section class="col-span-12 lg:col-span-4 reveal-item">
+    <div class="s-panel flex flex-col light-sweep" style="height:540px;">
+      <div class="px-5 py-4" style="border-bottom:1px solid #2a0a0a;flex-shrink:0;">
+        <h2 style="font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;color:#DC143C;letter-spacing:0.08em;">ALERT LOG</h2>
+        <p style="font-family:'Space Mono',monospace;font-size:11px;color:#555;margin-top:2px;letter-spacing:0.15em;">REAL-TIME DETECTION EVENTS</p>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 flex flex-col gap-2 custom-sb" id="alert-log-container">
+        {% if events %}
+          {% for event in events %}
+          <div class="alert-card sev-{% if event.event_type == 'Intrusion' %}high{% else %}low{% endif %}">
+            <div class="flex justify-between items-center mb-1">
+              <span style="font-family:'Space Mono',monospace;font-size:10px;color:#FFD700;">[{{ event.timestamp|date:'H:i:s' }}]</span>
+              <span class="sev-badge {% if event.event_type == 'Intrusion' %}badge-high{% else %}badge-low{% endif %}">
+                {{ event.event_type|upper }}
+              </span>
+            </div>
+            <div style="font-family:'Space Mono',monospace;font-size:11px;color:#A0A0A0;line-height:1.5;">
+              CH-01 | {{ event.description|truncatechars:90 }}
+            </div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div style="font-family:'Space Mono',monospace;font-size:9px;color:#333;padding:12px 4px;font-style:italic;">
+            No detection events recorded. System monitoring active.
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="px-5 py-3 flex justify-between items-center" style="border-top:1px solid #2a0a0a;flex-shrink:0;font-family:'Space Mono',monospace;font-size:8px;color:#444;">
+        <span>CH-01 | NODE: SRV-ALPHA-1</span>
+        <span style="color:rgba(220,20,60,0.4);">ENC: AES-256</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── BOTTOM: Quick Submit Drop Zones ── -->
+  <section class="col-span-12 grid grid-cols-1 lg:grid-cols-2 gap-6 reveal-item">
+
+    <!-- Static Image Quick-Drop -->
+    <div class="s-panel p-8 light-sweep">
+      <div class="flex justify-between items-start mb-5">
+        <div>
+          <h2 style="font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;color:#DC143C;letter-spacing:0.08em;">STATIC IMAGE ANALYSIS</h2>
+          <p style="font-family:'Space Mono',monospace;font-size:11px;color:#555;margin-top:2px;">Upload for single-frame inference</p>
+        </div>
+        <a href="{% url 'upload_image' %}" style="font-family:'Space Mono',monospace;font-size:10px;color:rgba(220,20,60,0.5);text-decoration:none;letter-spacing:0.1em;" class="hover:text-sr transition-colors">FULL CONFIG →</a>
+      </div>
+      <form id="form_image" action="{% url 'upload_image' %}" method="POST" enctype="multipart/form-data" class="space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="task_type"             id="img_task_type"  value="detection">
+        <input type="hidden" name="target_class_resolved" id="img_anomaly"    value="person">
+        <input type="hidden" name="enable_email"          id="img_email_flag" value="">
+        <input type="hidden" name="alert_email"           id="img_email_addr" value="">
+        <div class="flex gap-2 items-center">
+          <input type="text" id="dash_img_target" placeholder="Target class (e.g. person)" style="flex:1;background:rgba(10,10,10,0.6);border:1px solid #2a0a0a;color:#DC143C;font-family:'Space Mono',monospace;font-size:12px;padding:10px 12px;">
+          <span id="img_conf_badge" style="font-family:'Space Mono',monospace;font-size:10px;color:#FFD700;white-space:nowrap;background:rgba(10,10,10,0.7);border:1px solid #2a0a0a;padding:6px 10px;">CONF: {{ request.session.conf_threshold|default:'0.55' }}</span>
+        </div>
+        <label for="imageUpload" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:120px;border:2px dashed rgba(220,20,60,0.2);cursor:pointer;transition:all 0.2s;" class="hover:border-sr hover:bg-sr/5">
+          <span class="material-symbols-outlined" style="font-size:36px;color:rgba(220,20,60,0.3);">add_photo_alternate</span>
+          <span style="font-family:'Space Mono',monospace;font-size:10px;color:#555;letter-spacing:0.15em;">DROP IMAGE (.jpg / .png / .webp)</span>
+        </label>
+        <input type="file" id="imageUpload" name="image" accept="image/*" class="hidden" required>
+      </form>
+    </div>
+
+    <!-- Video Quick-Drop -->
+    <div class="s-panel p-8 light-sweep">
+      <div class="flex justify-between items-start mb-5">
+        <div>
+          <h2 style="font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;color:#DC143C;letter-spacing:0.08em;">LIVE FEED ANALYSIS</h2>
+          <p style="font-family:'Space Mono',monospace;font-size:11px;color:#555;margin-top:2px;">Upload video for continuous inference</p>
+        </div>
+        <a href="{% url 'upload_image' %}" style="font-family:'Space Mono',monospace;font-size:10px;color:rgba(220,20,60,0.5);text-decoration:none;letter-spacing:0.1em;" class="hover:text-sr transition-colors">FULL CONFIG →</a>
+      </div>
+      <form id="form_video" action="{% url 'upload_image' %}" method="POST" enctype="multipart/form-data" class="space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="task_type"             id="vid_task_type"  value="detection">
+        <input type="hidden" name="target_class_resolved" id="vid_anomaly"    value="person">
+        <input type="hidden" name="enable_email"          id="vid_email_flag" value="">
+        <input type="hidden" name="alert_email"           id="vid_email_addr" value="">
+        <div class="flex gap-2 items-center">
+          <input type="text" id="dash_vid_target" placeholder="Target class (e.g. car)" style="flex:1;background:rgba(10,10,10,0.6);border:1px solid #2a0a0a;color:#DC143C;font-family:'Space Mono',monospace;font-size:12px;padding:10px 12px;">
+          <span id="vid_conf_badge" style="font-family:'Space Mono',monospace;font-size:10px;color:#FFD700;white-space:nowrap;background:rgba(10,10,10,0.7);border:1px solid #2a0a0a;padding:6px 10px;">CONF: {{ request.session.conf_threshold|default:'0.55' }}</span>
+        </div>
+        <label for="videoUpload" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:120px;border:2px dashed rgba(220,20,60,0.2);cursor:pointer;transition:all 0.2s;" class="hover:border-sr hover:bg-sr/5">
+          <span class="material-symbols-outlined" style="font-size:36px;color:rgba(220,20,60,0.3);">video_file</span>
+          <span style="font-family:'Space Mono',monospace;font-size:10px;color:#555;letter-spacing:0.15em;">DROP VIDEO (.mp4 / .avi)</span>
+        </label>
+        <input type="file" id="videoUpload" name="document" accept="video/mp4,video/avi,.mp4,.avi" class="hidden" required>
+      </form>
+    </div>
+
+  </section>
+
+  <!-- ── ALERT CONFIGURATION PANEL ── -->
+  <section class="col-span-12 reveal-item">
+    <div class="s-panel p-7 light-sweep">
+      <h2 style="font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;color:#DC143C;letter-spacing:0.08em;margin-bottom:20px;">ALERT CONFIGURATION</h2>
+      <div class="flex flex-wrap gap-6 items-end">
+        <div style="flex:1;min-width:240px;">
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:11px;color:rgba(220,20,60,0.6);letter-spacing:0.2em;margin-bottom:8px;">RECIPIENT EMAIL</label>
+          <input type="email" id="cfg_email" placeholder="operator@sentinel.gov" style="width:100%;background:rgba(10,10,10,0.7);border:1px solid #2a0a0a;color:#DC143C;font-family:'Space Mono',monospace;font-size:12px;padding:12px 14px;">
+        </div>
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:11px;color:rgba(220,20,60,0.6);letter-spacing:0.2em;margin-bottom:8px;">EMAIL ALERTS</label>
+          <label class="smtp-toggle-wrap" for="cfg_smtp_toggle" style="display:flex;align-items:center;gap:12px;cursor:pointer;">
+            <input class="smtp-checkbox" type="checkbox" id="cfg_smtp_toggle">
+            <div class="smtp-track"></div>
+            <span class="smtp-label-text" id="cfg_status_label">{% if request.session.enable_email %}ACTIVE{% else %}INACTIVE{% endif %}</span>
+          </label>
+        </div>
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:11px;color:rgba(220,20,60,0.6);letter-spacing:0.2em;margin-bottom:8px;">STATUS</label>
+          <span id="cfg_status_display" style="font-family:'Space Mono',monospace;font-size:12px;color:{% if request.session.enable_email %}#00FF88{% else %}#555{% endif %};">{% if request.session.enable_email %}ACTIVE{% else %}INACTIVE{% endif %}</span>
+        </div>
+        <div>
+          <button onclick="saveAlertConfig()" class="btn-primary">SAVE CONFIG</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main><!-- /main -->
+
+<!-- ══ SCRIPTS ════════════════════════════════════════════════════= -->
+<script>
+// ── TEAM CONFIG (update here to reflect everywhere) ───────────────
+const TEAM_CONFIG = {
+  teamId:   'DAA-IV-T140',
+  teamName: 'Sentinels',
+  members:  ['Joshua Sarkar', 'Tanya Maheshwari', 'Siya Chandra', 'Divyam Dabral'],
+};
+
+// ── STATE ─────────────────────────────────────────────────────────
+let currentMode  = '{{ request.session.task_type|default:"detection" }}';
+let activeFilter = 'all';
+let lastEventId  = {% if events %}{{ events.0.id|default:0 }}{% else %}0{% endif %};
+const MAX_LOG    = 200;
+const sessionAlerts = [];                  // store all fetched alerts for PDF export
+const logDedup  = new Map();              // key: `class|ch` → {el, count, ts}
+
+// ── INIT STATS ────────────────────────────────────────────────────
+document.getElementById('stat-team-id').textContent  = TEAM_CONFIG.teamId;
+document.getElementById('stat-analysts').innerHTML   =
+  TEAM_CONFIG.members.map(m => `<span style="display:block;">${m}</span>`).join('');
+
+// ── HELPERS ───────────────────────────────────────────────────────
+function getCookie(name) {
+  const v = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
+  return v ? v.pop() : '';
+}
+function showToast(msg, dur=4000) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), dur);
+}
+function classifyEntry(desc) {
+  desc = desc.replace(/task=\w+/gi, '').replace(/temporal feed/gi, 'Live Feed').trim();
+  const d = desc.toLowerCase();
+  if (/person|human|intruder/.test(d))  return 'person';
+  if (/car|truck|bus|vehicle|motor|bicycle/.test(d)) return 'vehicle';
+  if (/dog|cat|bird|animal/.test(d))    return 'animal';
+  if (/scan|system|normal|startup/.test(d)) return 'system';
+  return 'object';
+}
+function getSeverity(desc) {
+  if (/critical/i.test(desc)) return 'critical';
+  if (/high/i.test(desc))     return 'high';
+  if (/medium/i.test(desc))   return 'medium';
+  return 'low';
+}
+
+// ── FILTER BAR ────────────────────────────────────────────────────
+function setFilter(f) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.filter === f);
+  });
+  document.querySelectorAll('#system_log .log-entry').forEach(el => {
+    const cat = el.dataset.cat || 'system';
+    el.style.display = (f === 'all' || cat === f) ? '' : 'none';
+  });
+}
+
+// ── LIVE AJAX LOG ─────────────────────────────────────────────────
+const logEl = document.getElementById('system_log');
+
+function addLogEntry(e) {
+  const cat = classifyEntry(e.description);
+  const key = `${cat}|CH-01`;
+  const now = Date.now();
+
+  // Dedup: same class + channel within 3s → increment count badge
+  if (logDedup.has(key)) {
+    const rec = logDedup.get(key);
+    if (now - rec.ts < 3000) {
+      rec.count++;
+      const badge = rec.el.querySelector('.count-badge');
+      if (badge) badge.textContent = `×${rec.count}`;
+      else rec.el.querySelector('span:last-child').insertAdjacentHTML(
+        'afterend', `<span class="count-badge">×${rec.count}</span>`
+      );
+      logDedup.set(key, { ...rec, ts: now });
+      return;
+    }
+  }
+
+  // New entry
+  const div       = document.createElement('div');
+  div.className   = `log-entry cat-${cat}`;
+  div.dataset.cat = cat;
+  div.style.display = (activeFilter === 'all' || activeFilter === cat) ? '' : 'none';
+  div.innerHTML = `<span style="color:#FFD700;">[${e.timestamp}]</span> <span style="color:#A0A0A0;">${e.description.substring(0, 90)}</span>`;
+  logEl.prepend(div);
+
+  logDedup.set(key, { el: div, count: 1, ts: now });
+
+  // Trim to MAX_LOG
+  while (logEl.children.length > MAX_LOG) logEl.removeChild(logEl.lastChild);
+
+  // Also push to sessionAlerts for PDF export
+  sessionAlerts.unshift({ timestamp: e.timestamp, type: e.event_type, desc: e.description });
+  if (sessionAlerts.length > 200) sessionAlerts.pop();
+}
+
+function pollEvents() {
+  fetch('/events/json/?since=' + lastEventId)
+    .then(r => r.json())
+    .then(data => {
+      if (!data.events || !data.events.length) return;
+      data.events.reverse().forEach(e => {
+        if (e.id > lastEventId) lastEventId = e.id;
+
+        // Sidebar log
+        addLogEntry(e);
+
+        // Alert Log panel (right side)
+        const isAlert  = e.event_type === 'Intrusion';
+        const sev      = getSeverity(e.description);
+        const card     = document.createElement('div');
+        card.className = `alert-card sev-${sev}`;
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <span style="font-family:'Space Mono',monospace;font-size:9px;color:#FFD700;">[${e.timestamp}]</span>
+            <span class="sev-badge badge-${sev}">${sev.toUpperCase()}</span>
+          </div>
+          <div style="font-family:'Space Mono',monospace;font-size:9px;color:#A0A0A0;line-height:1.5;">
+            CH-01 | ${e.description.substring(0, 100)}
+          </div>`;
+        const alertLog = document.getElementById('alert-log-container');
+        const placeholder = alertLog.querySelector('div[style*="italic"]');
+        if (placeholder) placeholder.remove();
+        alertLog.prepend(card);
+        while (alertLog.children.length > 100) alertLog.removeChild(alertLog.lastChild);
+      });
+    })
+    .catch(() => {});
+}
+setInterval(pollEvents, 4000);
+
+// ── MODE DESCRIPTIONS ─────────────────────────────────────────────
+const MODE_DESCS = {
+  detection:    'Identifies and labels objects in the frame with bounding boxes. Best for counting, locating, and classifying targets in real time.',
+  kinematics:   'Tracks motion vectors and movement direction of detected objects. Adds optical flow arrows to show velocity and trajectory of moving targets.',
+  segmentation: 'Outlines the exact pixel shape of each detected object with a colored mask overlay. More precise than bounding boxes — requires yolov8n-seg.pt model to be loaded.',
+};
+
+// ── MODE TABS ─────────────────────────────────────────────────────
+function setMode(mode) {
+  currentMode = mode;
+  document.querySelectorAll('.mode-tab').forEach(t =>
+    t.classList.toggle('active', t.dataset.mode === mode));
+  document.getElementById('status_mode').textContent = mode.toUpperCase();
+  // update description card
+  const descEl = document.getElementById('mode-desc-text');
+  const warnEl = document.getElementById('seg-warn');
+  if (descEl) { descEl.textContent = MODE_DESCS[mode] || ''; }
+  if (warnEl)  { warnEl.style.display = (mode === 'segmentation') ? 'block' : 'none'; }
+
+  if (mode === 'segmentation') {
+    showToast('Segmentation mode selected. Ensure yolov8n-seg.pt is loaded.');
+  }
+
+  fetch('/api/set-mode/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+    body: JSON.stringify({ mode })
+  }).then(r => r.json()).then(data => {
+    if (data.success) {
+      const vf = document.getElementById('video-feed-img');
+      if (vf) vf.src = vf.src.split('?')[0] + '?t=' + Date.now();
+    }
+  }).catch(() => {});
+}
+
+// ── RUN SCAN ──────────────────────────────────────────────────────
+function runScan() {
+  const overlay = document.getElementById('scan-overlay');
+  overlay.classList.add('active');
+  document.getElementById('scan-result-overlay').classList.remove('active');
+
+  fetch('/api/scan/', {
+    method: 'POST',
+    headers: { 'X-CSRFToken': getCookie('csrftoken') }
+  })
+  .then(r => r.json())
+  .then(data => {
+    overlay.classList.remove('active');
+    if (!data.success) { showToast(data.error || 'Scan failed.'); return; }
+
+    const res = document.getElementById('scan-result-overlay');
+    document.getElementById('scan-result-text').textContent = data.summary;
+    document.getElementById('scan-result-ts').textContent   = `Scanned: ${data.timestamp} | Mode: ${data.mode.toUpperCase()}`;
+    res.classList.add('active');
+    setTimeout(() => res.classList.remove('active'), 7000);
+
+    addLogEntry({ timestamp: data.timestamp.slice(11,19), event_type: 'Detection', description: `SCAN: ${data.summary}` });
+  })
+  .catch(() => { overlay.classList.remove('active'); showToast('Scan request failed.'); });
+}
+
+// ── EXPORT REPORT (PDF via jsPDF) ────────────────────────────────
+function exportReport() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF('p', 'mm', 'a4');
+  const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  const pw  = doc.internal.pageSize.getWidth();
+
+  // Header bar
+  doc.setFillColor(220, 20, 60);
+  doc.rect(0, 0, pw, 18, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.text('SENTINEL OMNISCIENCE — SECURITY REPORT', pw/2, 12, { align: 'center' });
+
+  // Team info
+  doc.setTextColor(0, 0, 0);
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'normal');
+  let y = 26;
+  doc.text(`Report Generated : ${now}`, 14, y); y += 6;
+  doc.text(`Team ID          : ${TEAM_CONFIG.teamId}`, 14, y); y += 6;
+  doc.text(`Team Name        : ${TEAM_CONFIG.teamName}`, 14, y); y += 6;
+  doc.text(`Analysts         : ${TEAM_CONFIG.members.join(', ')}`, 14, y); y += 6;
+  doc.text(`Node             : SRV-ALPHA-1`, 14, y); y += 10;
+
+  // Divider
+  doc.setDrawColor(220, 20, 60);
+  doc.line(14, y, pw - 14, y); y += 6;
+
+  // Alert table
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('Detection Events', 14, y); y += 4;
+
+  // Collect alerts from both server-rendered and AJAX
+  const rows = sessionAlerts.slice(0, 50).map(a => [a.timestamp || '—', 'CH-01', a.type || '—', a.desc ? a.desc.substring(0, 60) : '—']);
+  // Also pull from currently rendered cards
+  document.querySelectorAll('#alert-log-container .alert-card').forEach(card => {
+    const ts   = card.querySelector('[style*="FFD700"]')?.textContent?.replace(/[\[\]]/g, '').trim() || '—';
+    const desc = card.querySelectorAll('div')[1]?.textContent?.trim() || '—';
+    if (!sessionAlerts.find(a => a.timestamp === ts)) rows.push([ts, 'CH-01', '—', desc.substring(0, 60)]);
+  });
+
+  if (rows.length) {
+    doc.autoTable({
+      startY: y,
+      head:   [['Timestamp', 'Channel', 'Type', 'Description']],
+      body:   rows.length ? rows : [['—', '—', '—', 'No events recorded']],
+      headStyles:  { fillColor: [139, 0, 0], textColor: [255,255,255], fontSize: 8 },
+      bodyStyles:  { fontSize: 7, textColor: [50,50,50] },
+      alternateRowStyles: { fillColor: [248, 248, 248] },
+      margin: { left: 14, right: 14 },
+    });
+    y = doc.lastAutoTable.finalY + 8;
+  }
+
+  // Current frame snapshot
+  const img = document.querySelector('#camera-viewport img:not([id="video-feed-img"])');
+  if (img) {
+    try {
+      const cvs = document.createElement('canvas');
+      cvs.width  = img.naturalWidth  || 320;
+      cvs.height = img.naturalHeight || 180;
+      cvs.getContext('2d').drawImage(img, 0, 0);
+      const snap = cvs.toDataURL('image/jpeg', 0.7);
+      const remaining = doc.internal.pageSize.getHeight() - y - 10;
+      const ih = Math.min(remaining, 70);
+      const iw = ih * (16/9);
+      if (y + ih < doc.internal.pageSize.getHeight() - 10) {
+        doc.addImage(snap, 'JPEG', 14, y, iw, ih);
+      }
+    } catch(e) {}
+  }
+
+  doc.save(`sentinel_report_${TEAM_CONFIG.teamId}_${now.replace(/[: ]/g,'_')}.pdf`);
+  showToast('Report exported as PDF');
+}
+
+// ── ALERT CONFIG SAVE ─────────────────────────────────────────────
+function saveAlertConfig() {
+  const email  = document.getElementById('cfg_email').value.trim();
+  const enable = document.getElementById('cfg_smtp_toggle').checked;
+  fetch('/api/config/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+    body: JSON.stringify({ alert_email: email, enable_email: enable })
+  }).then(r => r.json()).then(data => {
+    if (data.success) {
+      const lbl = document.getElementById('cfg_status_label');
+      const disp = document.getElementById('cfg_status_display');
+      const txt = enable ? 'ACTIVE' : 'INACTIVE';
+      if (lbl)  lbl.textContent   = txt;
+      if (disp) { disp.textContent = txt; disp.style.color = enable ? '#00FF88' : '#555'; }
+      showToast('Alert configuration saved.');
+    } else { showToast('Failed to save config.'); }
+  }).catch(() => showToast('Save request failed.'));
+}
+
+// ── DASHBOARD QUICK-DROP BINDING ──────────────────────────────────
+function syncDashForm(prefix) {
+  const target = document.getElementById('dash_' + prefix + '_target').value.trim() || 'person';
+  document.getElementById(prefix + '_anomaly').value    = target;
+  document.getElementById(prefix + '_task_type').value  = currentMode;
+  // pull email from alert config panel
+  const cfgEmail = document.getElementById('cfg_email') ? document.getElementById('cfg_email').value.trim() : '';
+  document.getElementById(prefix + '_email_flag').value = cfgEmail ? '1' : '';
+  document.getElementById(prefix + '_email_addr').value = cfgEmail;
+}
+document.getElementById('imageUpload').addEventListener('change', function() {
+  if (this.files.length) { syncDashForm('img'); document.getElementById('form_image').submit(); }
+});
+document.getElementById('videoUpload').addEventListener('change', function() {
+  if (this.files.length) { syncDashForm('vid'); document.getElementById('form_video').submit(); }
+});
+
+// ── THREE.JS BACKGROUND (crimson wireframe) ───────────────────────
+const cvs = document.querySelector('#three-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+camera.position.z = 5;
+const geo = new THREE.IcosahedronGeometry(8, 1);
+const mat = new THREE.MeshPhongMaterial({ color: 0xDC143C, wireframe: true, transparent: true, opacity: 0.05, emissive: 0x8B0000, emissiveIntensity: 0.3 });
+const mesh = new THREE.Mesh(geo, mat);
+scene.add(mesh);
+// §9: second smaller icosahedron rotating opposite direction
+const geo2 = new THREE.IcosahedronGeometry(3, 2);
+const mat2 = new THREE.MeshPhongMaterial({ color: 0xDC143C, wireframe: true, transparent: true, opacity: 0.03 });
+const mesh2 = new THREE.Mesh(geo2, mat2);
+scene.add(mesh2);
+scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+const pl = new THREE.PointLight(0xDC143C, 2, 50);
+pl.position.set(10,10,10); scene.add(pl);
+let mx=0,my=0,tx=0,ty=0;
+window.addEventListener('mousemove', e => { mx=(e.clientX-window.innerWidth/2)/100; my=(e.clientY-window.innerHeight/2)/100; });
+(function anim(){ requestAnimationFrame(anim); tx+=(mx-tx)*0.05; ty+=(my-ty)*0.05; mesh.rotation.y+=0.001+tx*0.01; mesh.rotation.x+=0.0005+ty*0.01; mesh2.rotation.y-=0.0015; mesh2.rotation.x-=0.001; renderer.render(scene,camera); })();
+window.addEventListener('resize',()=>{ camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth,window.innerHeight); });
+
+// ── TSPARTICLES (enhanced) ────────────────────────────────────────
+tsParticles.load('tsparticles', {
+  fpsLimit: 60,
+  particles: {
+    number:  { value: 50, density:{enable:true,value_area:900} },
+    color:   { value: ['#DC143C','#8B0000','#FF4466'] },
+    shape:   { type: 'circle' },
+    opacity: { value: 0.25, random: true },
+    size:    { value: 2, random: true },
+    links:   { enable:true, distance:140, color:'#8B0000', opacity:0.18, width:1 },
+    move:    { enable:true, speed:0.7, out_mode:'out' },
+  },
+  retina_detect: true,
+});
+
+// ── GSAP ENTRANCE ─────────────────────────────────────────────────
+gsap.registerPlugin(ScrollTrigger);
+window.addEventListener('load', () => {
+  const tl = gsap.timeline();
+  tl.to('#preloader', { opacity:0, duration:1.2, ease:'expo.inOut', onComplete:()=>document.getElementById('preloader').style.display='none' });
+  tl.to('#main-header', { y:0, duration:1, ease:'expo.out' }, '-=0.4');
+  tl.to('#side-nav',    { x:0, duration:1, ease:'expo.out' }, '-=0.9');
+  tl.to('#main-content',{ opacity:1, duration:0.1 }, '-=0.8');
+  tl.from('.reveal-item', { y:40, opacity:0, duration:1.2, stagger:0.15, ease:'expo.out' }, '-=0.7');
+
+  if (document.getElementById('viewport-scanline')) {
+    gsap.to('#viewport-scanline', { top:'100%', duration:6, repeat:-1, ease:'none' });
+  }
+
+  setInterval(()=>{ document.getElementById('latency-val').textContent = 2+Math.floor(Math.random()*6); }, 3000);
+});
+
+// Ensure header starts off-screen for GSAP reveal
+document.getElementById('main-header').style.transform = 'translateY(-100%)';
+document.getElementById('side-nav').style.transform    = 'translateX(-100%)';
+</script>
+</body></html>

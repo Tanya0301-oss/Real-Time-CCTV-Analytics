@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SENTINEL OMNISCIENCE | Analysis Lab</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Mono&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tsparticles@2.12.0/tsparticles.bundle.min.js"></script>
+
+<script id="tw-cfg">
+tailwind.config = {
+  darkMode: 'class',
+  theme: { extend: {
+    colors: {
+      'sr': '#DC143C', 'sr-dk': '#8B0000', 'sr-br': '#2a0a0a',
+      'sg': '#FFD700', 'sb': '#050505', 'sc': '#0F0F0F',
+      'sp': '#F5F5F5', 'ss': '#A0A0A0', 'ok': '#00FF88',
+    },
+    fontFamily: {
+      'ui': ['Inter','sans-serif'], 'mono': ['Space Mono','monospace'], 'hud': ['Rajdhani','sans-serif'],
+    },
+  }}
+}
+</script>
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body { background:#050505; color:#F5F5F5; overflow-x:hidden; cursor:crosshair; font-family:'Inter',sans-serif; }
+  #three-canvas, #tsparticles { position:fixed; top:0; left:0; z-index:-2; pointer-events:none; }
+  #tsparticles { z-index:-1; }
+
+  .s-panel {
+    background: rgba(12,4,4,0.65); backdrop-filter:blur(28px) saturate(1.4);
+    border: 1px solid rgba(220,20,60,0.25);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(220,20,60,0.08);
+    position:relative; overflow:hidden;
+  }
+  .s-panel::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:1px;
+    background: linear-gradient(90deg, transparent, rgba(220,20,60,0.5), transparent);
+  }
+  .light-sweep::after {
+    content:''; position:absolute; top:-50%; left:-50%; width:200%; height:200%;
+    background:linear-gradient(45deg, transparent, rgba(220,20,60,0.05), transparent);
+    transform:rotate(45deg) translateY(-100%); transition:transform 0.6s ease-out; pointer-events:none;
+  }
+  .light-sweep:hover::after { transform:rotate(45deg) translateY(100%); }
+
+  /* ── Inputs ── */
+  .s-input {
+    background: rgba(10,10,10,0.7); border: 1px solid #2a0a0a;
+    color: #DC143C; font-family:'Space Mono',monospace; font-size:12px;
+    padding: 12px 14px; width:100%; transition: all 0.25s ease;
+  }
+  .s-input:focus { outline:none; border-color:rgba(220,20,60,0.5); box-shadow:0 0 12px rgba(220,20,60,0.1); }
+  .s-input::placeholder { color: rgba(220,20,60,0.2); }
+  .s-input option { background:#0F0F0F; color:#DC143C; }
+
+  /* ── Task Radio Buttons ── */
+  .task-radio { display:none; }
+  .task-label {
+    display:flex; align-items:center; gap:10px; padding:10px 14px;
+    border:1px solid #2a0a0a; cursor:pointer;
+    font-family:'Space Mono',monospace; font-size:9px; letter-spacing:0.1em;
+    color:rgba(220,20,60,0.35); transition:all 0.2s; position:relative; user-select:none;
+  }
+  .task-label::before {
+    content:''; width:10px; height:10px; border:1px solid rgba(220,20,60,0.3);
+    border-radius:50%; flex-shrink:0; transition:all 0.2s;
+  }
+  .task-radio:checked + .task-label {
+    color:#DC143C; border-color:rgba(220,20,60,0.45);
+    background:rgba(220,20,60,0.06); box-shadow:0 0 10px rgba(220,20,60,0.07);
+  }
+  .task-radio:checked + .task-label::before {
+    background:#DC143C; border-color:#DC143C; box-shadow:0 0 8px rgba(220,20,60,0.5);
+  }
+  .task-label:hover { color:#DC143C; border-color:rgba(220,20,60,0.35); }
+
+  /* ── SMTP Toggle ── */
+  .smtp-toggle-wrap { display:flex; align-items:center; gap:12px; cursor:pointer; }
+  .smtp-checkbox { display:none; }
+  .smtp-track {
+    width:40px; height:20px; background:rgba(220,20,60,0.08);
+    border:1px solid rgba(220,20,60,0.2); border-radius:10px;
+    position:relative; transition:all 0.3s; flex-shrink:0;
+  }
+  .smtp-track::after {
+    content:''; position:absolute; top:3px; left:3px; width:12px; height:12px;
+    background:rgba(220,20,60,0.3); border-radius:50%; transition:all 0.3s;
+  }
+  .smtp-checkbox:checked ~ .smtp-track { background:rgba(220,20,60,0.15); border-color:#DC143C; box-shadow:0 0 10px rgba(220,20,60,0.2); }
+  .smtp-checkbox:checked ~ .smtp-track::after { left:22px; background:#DC143C; box-shadow:0 0 6px rgba(220,20,60,0.6); }
+  .smtp-label-text {
+    font-family:'Space Mono',monospace; font-size:9px; letter-spacing:0.12em;
+    text-transform:uppercase; color:rgba(220,20,60,0.35); transition:0.3s; user-select:none;
+  }
+  .smtp-toggle-wrap:has(.smtp-checkbox:checked) .smtp-label-text { color:#DC143C; }
+
+  /* ── Range Slider ── */
+  .s-slider { -webkit-appearance:none; width:100%; height:3px; background:#2a0a0a; outline:none; }
+  .s-slider::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:#DC143C; cursor:pointer; box-shadow:0 0 8px rgba(220,20,60,0.4); }
+  .s-slider::-moz-range-thumb { width:14px; height:14px; border-radius:50%; background:#DC143C; cursor:pointer; border:none; }
+
+  /* ── Confidence badge ── */
+  .conf-badge {
+    display:inline-block; font-family:'Space Mono',monospace; font-size:16px;
+    font-weight:700; color:#FFD700; letter-spacing:0.05em;
+    padding:6px 0; margin-top:8px;
+  }
+  /* ── Preset buttons ── */
+  .preset-btn {
+    padding:7px 14px; font-family:'Space Mono',monospace; font-size:10px;
+    letter-spacing:0.12em; text-transform:uppercase;
+    border:1px solid rgba(220,20,60,0.4); color:rgba(220,20,60,0.7);
+    background:transparent; cursor:pointer; transition:all 0.2s;
+  }
+  .preset-btn:hover, .preset-btn.active {
+    background:#DC143C; color:#fff; border-color:#DC143C;
+    box-shadow:0 0 10px rgba(220,20,60,0.3);
+  }
+
+  .section-rule { border:none; border-top:1px solid #2a0a0a; margin:6px 0 14px; }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width:2px; }
+  ::-webkit-scrollbar-thumb { background:#DC143C; }
+
+  /* Buttons */
+  .btn-primary { background:#DC143C; color:#fff; border:none; cursor:pointer; padding:12px 32px; font-family:'Space Mono',monospace; font-size:9px; letter-spacing:0.2em; text-transform:uppercase; font-weight:600; box-shadow:0 0 12px rgba(220,20,60,0.3); transition:all 0.2s; }
+  .btn-primary:hover { background:#FF1744; box-shadow:0 0 20px rgba(220,20,60,0.5); }
+</style>
+</head>
+<body class="font-ui">
+
+<canvas id="three-canvas"></canvas>
+<div id="tsparticles"></div>
+
+<!-- HEADER -->
+<header class="fixed top-0 left-0 w-full z-50 flex justify-between items-center px-8 h-14 bg-black/60 backdrop-blur-xl" style="border-bottom:1px solid #2a0a0a;">
+  <div style="font-family:'Rajdhani',sans-serif;font-size:18px;font-weight:700;color:#DC143C;letter-spacing:0.15em;">SENTINEL <span style="color:#F5F5F5;opacity:0.4;">:</span> OMNISCIENCE</div>
+  <nav class="hidden md:flex gap-10" style="font-family:'Space Mono',monospace;font-size:9px;letter-spacing:0.2em;">
+    <a style="color:#666;" class="hover:text-sp transition-colors" href="{% url 'dashboard' %}">PRIMARY COMMAND</a>
+    <a style="color:#DC143C;border-bottom:1px solid #DC143C;padding-bottom:2px;" href="{% url 'upload_image' %}">ANALYSIS LAB</a>
+  </nav>
+  <div class="flex items-center gap-3">
+    <div style="width:6px;height:6px;background:#00FF88;border-radius:50%;box-shadow:0 0 8px #00FF88;" class="animate-pulse"></div>
+    <span style="font-family:'Space Mono',monospace;font-size:10px;color:#00FF88;">ONLINE</span>
+  </div>
+</header>
+
+<main class="mt-20 p-10 min-h-screen max-w-7xl mx-auto relative z-10">
+
+  <div class="mb-10">
+    <h1 style="font-family:'Rajdhani',sans-serif;font-size:42px;font-weight:700;color:#DC143C;letter-spacing:0.05em;">Analysis Lab</h1>
+    <p style="font-family:'Space Mono',monospace;font-size:9px;color:#555;margin-top:6px;letter-spacing:0.2em;">SERVER NODE: SRV-ARCHIVE-I // UPLOAD & CONFIGURE INFERENCE PARAMETERS</p>
+  </div>
+
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+    <!-- ══ PANEL A: Static Image Analysis ══ -->
+    <div class="s-panel p-10 light-sweep">
+      <h2 style="font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;color:#DC143C;letter-spacing:0.08em;margin-bottom:24px;">STATIC IMAGE ANALYSIS</h2>
+
+      <form id="form_upload_image" action="{% url 'upload_image' %}" method="POST" enctype="multipart/form-data" class="space-y-5">
+        {% csrf_token %}
+
+        <!-- DETECTION MODE -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:8px;color:rgba(220,20,60,0.6);letter-spacing:0.25em;text-transform:uppercase;margin-bottom:10px;">DETECTION MODE</label>
+          <div class="flex flex-col gap-2">
+            <input class="task-radio" type="radio" name="task_type" id="img_task_detect" value="detection" checked>
+            <label class="task-label" for="img_task_detect">OBJECT DETECTION</label>
+            <input class="task-radio" type="radio" name="task_type" id="img_task_seg" value="segmentation">
+            <label class="task-label" for="img_task_seg">SEGMENTATION</label>
+            <input class="task-radio" type="radio" name="task_type" id="img_task_pose" value="kinematics">
+            <label class="task-label" for="img_task_pose">KINEMATICS (POSE)</label>
+          </div>
+        </div>
+
+        <hr class="section-rule">
+
+        <!-- TARGET CLASS (custom input styled larger) -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:11px;color:rgba(220,20,60,0.6);letter-spacing:0.25em;text-transform:uppercase;margin-bottom:10px;">TARGET CLASS</label>
+          <select name="target_preset" id="img_target_preset" class="s-input mb-2" onchange="syncCustomTarget('img')">
+            <option value="person">PERSON</option>
+            <option value="car">VEHICLE (CAR)</option>
+            <option value="backpack">BACKPACK</option>
+            <option value="dog">DOG</option>
+            <option value="cat">CAT</option>
+            <option value="motorcycle">MOTORCYCLE</option>
+            <option value="bus">BUS</option>
+            <option value="truck">TRUCK</option>
+            <option value="bicycle">BICYCLE</option>
+            <option value="suitcase">SUITCASE</option>
+            <option value="cell phone">MOBILE DEVICE</option>
+            <option value="knife">KNIFE</option>
+            <option value="laptop">LAPTOP</option>
+            <option value="chair">CHAIR</option>
+            <option value="bottle">BOTTLE</option>
+            <option value="custom">── CUSTOM CLASS ──</option>
+          </select>
+          <input type="text" name="target_class" id="img_target_custom" class="s-input" placeholder="Custom target (e.g. person, chair, backpack)" style="display:none;font-size:13px;padding:12px 16px;width:100%;">
+          <input type="hidden" name="target_class_resolved" id="img_target_resolved" value="person">
+        </div>
+
+        <hr class="section-rule">
+
+        <!-- CONFIDENCE THRESHOLD -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:11px;color:rgba(220,20,60,0.6);letter-spacing:0.25em;text-transform:uppercase;margin-bottom:10px;">CONFIDENCE THRESHOLD</label>
+          <div class="conf-badge" id="img_conf_display">THRESHOLD: 0.55</div>
+          <input type="range" name="conf_threshold" id="img_conf_slider" class="s-slider" min="0.30" max="0.95" step="0.05" value="0.55"
+                 oninput="updateConf('img', this.value)">
+          <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:10px;color:#444;margin-top:4px;">
+            <span>0.30 (permissive)</span><span>0.95 (strict)</span>
+          </div>
+          <!-- HIGH CONFIDENCE PRESETS -->
+          <div style="margin-top:10px;font-family:'Space Mono',monospace;font-size:10px;color:rgba(220,20,60,0.5);letter-spacing:0.15em;margin-bottom:8px;">HIGH CONFIDENCE PRESETS</div>
+          <div class="flex gap-2 flex-wrap">
+            <button type="button" class="preset-btn" onclick="setPreset('img',0.80)">STRICT 0.80</button>
+            <button type="button" class="preset-btn active" onclick="setPreset('img',0.60)">BALANCED 0.60</button>
+            <button type="button" class="preset-btn" onclick="setPreset('img',0.45)">PERMISSIVE 0.45</button>
+          </div>
+        </div>
+
+        <!-- MIN DETECTION AREA -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:8px;color:rgba(220,20,60,0.6);letter-spacing:0.25em;text-transform:uppercase;margin-bottom:10px;">MIN DETECTION AREA — <span id="img_area_val" style="color:#FFD700;">2</span>% of frame</label>
+          <input type="range" name="min_area_pct" id="img_area_slider" class="s-slider" min="0.5" max="15" step="0.5" value="2"
+                 oninput="document.getElementById('img_area_val').textContent=parseFloat(this.value).toFixed(1)">
+          <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:7px;color:#444;margin-top:4px;">
+            <span>0.5% (all sizes)</span><span>15% (large only)</span>
+          </div>
+        </div>
+
+        <hr class="section-rule">
+
+        <!-- ALERT EMAIL (prominent standalone section) -->
+        <div style="background:rgba(220,20,60,0.04);border:1px solid rgba(220,20,60,0.2);padding:16px 18px;">
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:13px;color:#DC143C;letter-spacing:0.2em;text-transform:uppercase;margin-bottom:10px;">&#x2709; ALERT EMAIL ADDRESS</label>
+          <input type="email" name="alert_email" id="img_alert_email" class="s-input" placeholder="operator@sentinel.gov" style="font-size:13px;padding:14px 16px;">
+        </div>
+
+        <hr class="section-rule">
+
+        <!-- SMTP TOGGLE -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:8px;color:rgba(220,20,60,0.6);letter-spacing:0.25em;text-transform:uppercase;margin-bottom:10px;">ALERT PROTOCOL</label>
+          <label class="smtp-toggle-wrap" for="img_smtp_checkbox">
+            <input class="smtp-checkbox" type="checkbox" id="img_smtp_checkbox" name="enable_email" value="1">
+            <div class="smtp-track"></div>
+            <span class="smtp-label-text">ENABLE SMTP ALERTS FOR THIS TARGET</span>
+          </label>
+        </div>
+
+        <hr class="section-rule">
+
+        <!-- FILE DROP -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:8px;color:#444;letter-spacing:0.25em;text-transform:uppercase;margin-bottom:8px;">SOURCE IMAGE</label>
+          <label for="imageUpload" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:140px;border:2px dashed rgba(220,20,60,0.2);cursor:pointer;transition:all 0.2s;" class="hover:border-sr hover:bg-sr/5">
+            <span class="material-symbols-outlined" style="font-size:44px;color:rgba(220,20,60,0.25);">add_photo_alternate</span>
+            <span style="font-family:'Space Mono',monospace;font-size:8px;color:#555;letter-spacing:0.15em;">DROP IMAGE FILE (.jpg / .png / .webp)</span>
+          </label>
+          <input type="file" id="imageUpload" name="image" accept="image/jpeg,image/png,image/webp,image/*" class="hidden" required>
+        </div>
+
+        <div class="flex justify-end">
+          <button type="submit" onclick="finalizeTarget('img')" class="btn-primary">RUN ANALYSIS</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- ══ PANEL B: Live Feed Analysis (Video) ══ -->
+    <div class="s-panel p-10 light-sweep">
+      <h2 style="font-family:'Rajdhani',sans-serif;font-size:22px;font-weight:700;color:#DC143C;letter-spacing:0.08em;margin-bottom:24px;">LIVE FEED ANALYSIS</h2>
+
+      <form id="form_upload_video" action="{% url 'upload_image' %}" method="POST" enctype="multipart/form-data" class="space-y-5">
+        {% csrf_token %}
+
+        <!-- DETECTION MODE -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:8px;color:rgba(220,20,60,0.6);letter-spacing:0.25em;text-transform:uppercase;margin-bottom:10px;">DETECTION MODE</label>
+          <div class="flex flex-col gap-2">
+            <input class="task-radio" type="radio" name="task_type" id="vid_task_detect" value="detection" checked>
+            <label class="task-label" for="vid_task_detect">OBJECT DETECTION</label>
+            <input class="task-radio" type="radio" name="task_type" id="vid_task_seg" value="segmentation">
+            <label class="task-label" for="vid_task_seg">SEGMENTATION</label>
+            <input class="task-radio" type="radio" name="task_type" id="vid_task_pose" value="kinematics">
+            <label class="task-label" for="vid_task_pose">KINEMATICS (POSE)</label>
+          </div>
+        </div>
+
+        <hr class="section-rule">
+
+        <!-- TARGET CLASS -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:8px;color:rgba(220,20,60,0.6);letter-spacing:0.25em;text-transform:uppercase;margin-bottom:10px;">TARGET CLASS</label>
+          <select name="target_preset" id="vid_target_preset" class="s-input mb-2" onchange="syncCustomTarget('vid')">
+            <option value="person">PERSON</option>
+            <option value="car">VEHICLE (CAR)</option>
+            <option value="backpack">BACKPACK</option>
+            <option value="dog">DOG</option>
+            <option value="cat">CAT</option>
+            <option value="motorcycle">MOTORCYCLE</option>
+            <option value="bus">BUS</option>
+            <option value="truck">TRUCK</option>
+            <option value="bicycle">BICYCLE</option>
+            <option value="suitcase">SUITCASE</option>
+            <option value="cell phone">MOBILE DEVICE</option>
+            <option value="knife">KNIFE</option>
+            <option value="laptop">LAPTOP</option>
+            <option value="chair">CHAIR</option>
+            <option value="bottle">BOTTLE</option>
+            <option value="custom">── CUSTOM CLASS ──</option>
+          </select>
+          <input type="text" name="target_class" id="vid_target_custom" class="s-input" placeholder="Custom target (e.g. person, chair, backpack)" style="display:none;">
+          <input type="hidden" name="target_class_resolved" id="vid_target_resolved" value="person">
+        </div>
+
+        <hr class="section-rule">
+
+        <!-- CONFIDENCE THRESHOLD (video) -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:11px;color:rgba(220,20,60,0.6);letter-spacing:0.25em;text-transform:uppercase;margin-bottom:10px;">CONFIDENCE THRESHOLD</label>
+          <div class="conf-badge" id="vid_conf_display">THRESHOLD: 0.55</div>
+          <input type="range" name="conf_threshold" id="vid_conf_slider" class="s-slider" min="0.30" max="0.95" step="0.05" value="0.55"
+                 oninput="updateConf('vid', this.value)">
+          <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:10px;color:#444;margin-top:4px;">
+            <span>0.30 (permissive)</span><span>0.95 (strict)</span>
+          </div>
+          <div style="margin-top:10px;font-family:'Space Mono',monospace;font-size:10px;color:rgba(220,20,60,0.5);letter-spacing:0.15em;margin-bottom:8px;">HIGH CONFIDENCE PRESETS</div>
+          <div class="flex gap-2 flex-wrap">
+            <button type="button" class="preset-btn" onclick="setPreset('vid',0.80)">STRICT 0.80</button>
+            <button type="button" class="preset-btn active" onclick="setPreset('vid',0.60)">BALANCED 0.60</button>
+            <button type="button" class="preset-btn" onclick="setPreset('vid',0.45)">PERMISSIVE 0.45</button>
+          </div>
+        </div>
+
+        <!-- MIN DETECTION AREA -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:8px;color:rgba(220,20,60,0.6);letter-spacing:0.25em;text-transform:uppercase;margin-bottom:10px;">MIN DETECTION AREA — <span id="vid_area_val" style="color:#FFD700;">2.0</span>% of frame</label>
+          <input type="range" name="min_area_pct" id="vid_area_slider" class="s-slider" min="0.5" max="15" step="0.5" value="2"
+                 oninput="document.getElementById('vid_area_val').textContent=parseFloat(this.value).toFixed(1)">
+          <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:7px;color:#444;margin-top:4px;">
+            <span>0.5% (all sizes)</span><span>15% (large only)</span>
+          </div>
+        </div>
+
+        <hr class="section-rule">
+
+        <!-- ALERT EMAIL (video, prominent) -->
+        <div style="background:rgba(220,20,60,0.04);border:1px solid rgba(220,20,60,0.2);padding:16px 18px;">
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:13px;color:#DC143C;letter-spacing:0.2em;text-transform:uppercase;margin-bottom:10px;">&#x2709; ALERT EMAIL ADDRESS</label>
+          <input type="email" name="alert_email" id="vid_alert_email" class="s-input" placeholder="operator@sentinel.gov" style="font-size:13px;padding:14px 16px;">
+        </div>
+
+        <hr class="section-rule">
+
+        <!-- SMTP TOGGLE -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:8px;color:rgba(220,20,60,0.6);letter-spacing:0.25em;text-transform:uppercase;margin-bottom:10px;">ALERT PROTOCOL</label>
+          <label class="smtp-toggle-wrap" for="vid_smtp_checkbox">
+            <input class="smtp-checkbox" type="checkbox" id="vid_smtp_checkbox" name="enable_email" value="1">
+            <div class="smtp-track"></div>
+            <span class="smtp-label-text">ENABLE SMTP ALERTS FOR THIS TARGET</span>
+          </label>
+        </div>
+
+        <hr class="section-rule">
+
+        <!-- FILE DROP -->
+        <div>
+          <label style="display:block;font-family:'Space Mono',monospace;font-size:8px;color:#444;letter-spacing:0.25em;text-transform:uppercase;margin-bottom:8px;">SOURCE VIDEO</label>
+          <label for="documentUpload" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:140px;border:2px dashed rgba(220,20,60,0.2);cursor:pointer;transition:all 0.2s;" class="hover:border-sr hover:bg-sr/5">
+            <span class="material-symbols-outlined" style="font-size:44px;color:rgba(220,20,60,0.25);">video_file</span>
+            <span style="font-family:'Space Mono',monospace;font-size:8px;color:#555;letter-spacing:0.15em;">DROP VIDEO FILE (.mp4 / .avi)</span>
+          </label>
+          <input type="file" id="documentUpload" name="document" accept="video/mp4,video/avi,video/x-msvideo,.mp4,.avi" class="hidden" required>
+        </div>
+
+        <div class="flex justify-end">
+          <button type="submit" onclick="finalizeTarget('vid')" class="btn-primary">START ANALYSIS</button>
+        </div>
+      </form>
+    </div>
+
+  </section>
+</main>
+
+<script>
+  // Confidence preset helper
+  function updateConf(p, val) {
+    const formatted = parseFloat(val).toFixed(2);
+    const disp = document.getElementById(p+'_conf_display');
+    if (disp) disp.textContent = 'THRESHOLD: ' + formatted;
+    // highlight matching preset
+    document.querySelectorAll('#' + p + '-presets .preset-btn').forEach(b => b.classList.remove('active'));
+  }
+  function setPreset(p, val) {
+    const slider = document.getElementById(p+'_conf_slider');
+    if (slider) { slider.value = val; updateConf(p, val); }
+    document.querySelectorAll('.preset-btn').forEach(b => {
+      b.classList.toggle('active', parseFloat(b.getAttribute('onclick').match(/[0-9.]+/g).pop()) === val);
+    });
+  }
+
+  // Target resolution logic
+  function syncCustomTarget(p) {
+    const pr = document.getElementById(p+'_target_preset');
+    const cu = document.getElementById(p+'_target_custom');
+    const re = document.getElementById(p+'_target_resolved');
+    if (pr.value === 'custom') { cu.style.display='block'; cu.required=true; re.value=cu.value||''; }
+    else { cu.style.display='none'; cu.required=false; re.value=pr.value; }
+  }
+  function finalizeTarget(p) {
+    const pr = document.getElementById(p+'_target_preset');
+    const cu = document.getElementById(p+'_target_custom');
+    const re = document.getElementById(p+'_target_resolved');
+    re.value = (pr.value==='custom') ? (cu.value.trim()||'person') : pr.value;
+  }
+  ['img','vid'].forEach(p => {
+    const ci = document.getElementById(p+'_target_custom');
+    if (ci) ci.addEventListener('input', () => {
+      document.getElementById(p+'_target_resolved').value = ci.value.trim();
+    });
+  });
+
+  // Three.js background
+  const cvs = document.querySelector('#three-canvas');
+  const renderer = new THREE.WebGLRenderer({canvas:cvs,antialias:true,alpha:true});
+  renderer.setSize(window.innerWidth,window.innerHeight); renderer.setPixelRatio(window.devicePixelRatio);
+  const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(75,window.innerWidth/window.innerHeight,.1,1000);
+  camera.position.z=5;
+  const mesh=new THREE.Mesh(new THREE.IcosahedronGeometry(8,1),new THREE.MeshPhongMaterial({color:0xDC143C,wireframe:true,transparent:true,opacity:0.05,emissive:0x8B0000,emissiveIntensity:0.3}));
+  scene.add(mesh);
+  // second smaller icosahedron §9
+  const mesh2=new THREE.Mesh(new THREE.IcosahedronGeometry(3,2),new THREE.MeshPhongMaterial({color:0xDC143C,wireframe:true,transparent:true,opacity:0.03}));
+  scene.add(mesh2);
+  scene.add(new THREE.AmbientLight(0xffffff,.5));
+  const pl=new THREE.PointLight(0xDC143C,2,50); pl.position.set(10,10,10); scene.add(pl);
+  let mx=0,my=0,tx=0,ty=0;
+  window.addEventListener('mousemove',e=>{mx=(e.clientX-window.innerWidth/2)/100;my=(e.clientY-window.innerHeight/2)/100;});
+  (function a(){requestAnimationFrame(a);tx+=(mx-tx)*.05;ty+=(my-ty)*.05;mesh.rotation.y+=.001+tx*.01;mesh.rotation.x+=.0005+ty*.01;mesh2.rotation.y-=.0015;mesh2.rotation.x-=.001;renderer.render(scene,camera);})();
+  window.addEventListener('resize',()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);});
+
+  // Particles §9: rose color + higher link opacity
+  tsParticles.load('tsparticles',{fpsLimit:60,particles:{number:{value:35,density:{enable:true,value_area:900}},color:{value:['#DC143C','#8B0000','#FF4466']},shape:{type:'circle'},opacity:{value:0.2,random:true},size:{value:1.5,random:true},links:{enable:true,distance:130,color:'#8B0000',opacity:0.18,width:1},move:{enable:true,speed:0.6,out_mode:'out'}},retina_detect:true});
+</script>
+</body></html>

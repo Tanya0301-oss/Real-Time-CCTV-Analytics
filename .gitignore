@@ -1,0 +1,17 @@
+# The Virtual Environment (They must build their own)
+.venv/
+venv/
+env/
+
+# The Brains (Too heavy for GitHub)
+*.pt
+*.pth
+
+# The Database (Keep your security logs private)
+db.sqlite3
+
+# The Trash
+__pycache__/
+*.pyc
+media/
+dataset/
